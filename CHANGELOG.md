@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/)
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
 ### Added
 - **ShenOSKernel 43.7** (`shen-43.7`, commit `7b1d130`, archive SHA-256 `55911dd9…e487`), now the
   default. **43.4 stays supported**: `SHEN_KERNEL=43.4` selects it, and `(version)` reports the
