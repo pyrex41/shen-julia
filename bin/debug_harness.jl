@@ -7,7 +7,7 @@ fc(x) = Base.invokelatest(Prims.force, x)
 boot!(false)
 G["shen.*tc*"] = false; G["*tc*"] = false
 F["y-or-n?"] = Prims.MKFUN(1, _ -> true)
-cd("tests") do
+cd(joinpath(ShenJulia.Kernels.kernel_dir(ShenJulia.Prims.BAKED_KERNEL), "tests")) do
     try
         fc(Base.invokelatest(F["read-file"], "harness.shen"))
         println("read-file OK")

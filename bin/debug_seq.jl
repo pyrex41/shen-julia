@@ -10,7 +10,7 @@ G["shen.*tc*"] = false; G["*tc*"] = false
 
 showpkg() = println("   shen.*package* = ", repr(get(G, "shen.*package*", :missing)))
 
-cd("tests") do
+cd(joinpath(ShenJulia.Kernels.kernel_dir(ShenJulia.Prims.BAKED_KERNEL), "tests")) do
     println("--- before harness ---"); showpkg()
     print("load harness.shen: ")
     try; call("load", "harness.shen"); println("ok")

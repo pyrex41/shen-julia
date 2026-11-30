@@ -1,16 +1,17 @@
-# Boot: load the community ShenOSKernel 43.4 KLambda kernel and run its
+# Boot: load a community ShenOSKernel KLambda kernel and run its
 # initialisation (shen.initialise, the features extension, stlib.initialise).
 #
 # Every 43.1 .kl file contains only defuns, so load order is irrelevant: the
 # baked registrar / source loader registers them all, and state (globals, the
 # shen.dict-based *property-vector*, arities, lambda forms, *macros*, …) is
-# built afterwards by initialise!. See klambda/PROVENANCE.md.
+# built afterwards by initialise!. See kernels/PROVENANCE.md.
 
 module Boot
 
 using ..Runtime
 using ..Compiler
 using ..Prims
+using ..Kernels
 
 # Stdlib for serializing pre-generated kernel Julia sources + snapshots (ARITY/KDATA/PRIMS)
 # for dramatically faster warm boots (and even non-sysimage boots once artifact exists).
@@ -22,7 +23,7 @@ export load_kernel!, initialise!, run_kl_string, find_kldir, precompile_kernel_t
 # Load order follows shen-cl / the community install order. With 43.1 nothing
 # here runs at load time (all forms are defuns), so the order only matters for
 # last-wins duplicate names. `stlib` is the precompiled standard library
-# (klambda/stlib.kl), initialised by `stlib.initialise` after the kernel.
+# (stlib.kl), initialised by `stlib.initialise` after the kernel.
 # The experimental `namespaces`, `type-annotations` and
 # `programmable-pattern-matching` extensions are vendored but not loaded (the
 # same set shen-cl's kernel-43.1 boot loads).
@@ -40,19 +41,8 @@ const PORT_FEATURES = ["shen/julia"]
 function find_kldir()
     env = get(ENV, "SHEN_KL_DIR", "")
     !isempty(env) && return env
-
-    if isfile("klambda/toplevel.kl")
-        return "klambda"
-    end
-
-    candidates = [
-        "../ShenOSKernel-43.4/klambda",
-        joinpath(@__DIR__, "..", "klambda"),
-    ]
-    for c in candidates
-        isfile(joinpath(c, "toplevel.kl")) && return c
-    end
-    return "klambda"
+    v = isempty(Prims.BAKED_KERNEL) ? Kernels.requested() : Prims.BAKED_KERNEL
+    return joinpath(Kernels.kernel_dir(v), "klambda")
 end
 
 function setup_streams!()
@@ -123,6 +113,8 @@ function load_kernel!(verbose::Bool=false)
 
     for nm in KERNEL_FILES
         for f in all[nm]
+            # Host-native overrides are already defined (K_<name>); keep them.
+            _is_native_override(f) && continue
             # Keep source path for kernel (bc prototype supports core; complex with trap/reader use source for now)
             julia_src = Compiler.compile_top(f)
             try
@@ -134,6 +126,9 @@ function load_kernel!(verbose::Bool=false)
         verbose && println(stderr, "  loaded $nm")
     end
 end
+
+_is_native_override(f) = f isa Cons && is_symbol(f.h) && f.h.name == "defun" &&
+    f.t.h.name in Compiler.NATIVE_OVERRIDES
 
 # Call a kernel function by name if it is defined (a Yggdrasil-shaken slice may
 # not carry the features extension or the standard library).
@@ -161,7 +156,7 @@ const REPL_EOF_KL = """
 """
 
 function initialise!()
-    # ShenOSKernel 43.4: shen.initialise builds the environment (globals,
+    # shen.initialise builds the environment (globals,
     # *property-vector* as a shen.dict, *macros*, …), the lambda forms and the
     # signed-function table. Then the port registers its features (as shen-cl
     # does) and initialises the precompiled StLib (doc/port-upgrades.md, 41.1:
@@ -215,8 +210,8 @@ end
 
 # --- Baked-kernel fast boot (bin/gen_kernel.jl) ---
 
-const KERNEL_ARITY_PATH = joinpath(dirname(@__DIR__), "kernel_arity.jls")
-const KERNEL_KDATA_PATH = joinpath(dirname(@__DIR__), "kernel_kdata.jls")
+const KERNEL_ARITY_PATH = joinpath(Prims.BAKED_DATA_DIR, "kernel_arity.jls")
+const KERNEL_KDATA_PATH = joinpath(Prims.BAKED_DATA_DIR, "kernel_kdata.jls")
 
 function load_kernel_baked!(verbose::Bool=false)
     # Restore the literal table the baked methods index (KDATA) and the defun arity

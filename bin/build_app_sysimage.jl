@@ -22,11 +22,15 @@
 #     also baked (and the kernel is tree-shaken to just what you use), use the
 #     Yggdrasil pipeline + bin/yggdrasil-build.jl instead.
 #
-# The sysimage is tied to this machine's OS/CPU and Julia version (see README).
+# The sysimage is tied to this machine's OS/CPU and Julia version (see README),
+# and to one kernel: run it under the same SHEN_KERNEL it was built with.
 
 using Pkg
 Pkg.activate(dirname(@__DIR__))
 using PackageCompiler
+
+include(joinpath(@__DIR__, "select_kernel.jl"))   # honour $SHEN_KERNEL
+include(joinpath(@__DIR__, "project_preference.jl"))
 
 length(ARGS) >= 1 || error("usage: build_app_sysimage.jl <prog.shen> [out.sys] [-- ENTRYEXPR ...]")
 
@@ -81,7 +85,9 @@ isempty(ct) || (kw = (; kw..., cpu_target = ct))
 println("Baking app sysimage for ", basename(prog), " -> ", out)
 println("  entry exprs traced: ", isempty(entries) ? "(none — load only)" : join(entries, "  "))
 println("  (this takes a few minutes and significant RAM)")
-create_sysimage(["ShenJulia"]; kw...)
+with_project_preference() do
+    create_sysimage(["ShenJulia"]; kw...)
+end
 rm(precomp; force=true)
 
 println("Done: ", out, "  (", round(filesize(out)/1024/1024, digits=1), " MiB)")

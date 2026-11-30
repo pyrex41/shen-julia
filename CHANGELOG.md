@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/)
 
 ## [Unreleased]
 
+### Added
+- **ShenOSKernel 43.7** (`shen-43.7`, commit `7b1d130`, archive SHA-256 `55911dd9…e487`), now the
+  default. **43.4 stays supported**: `SHEN_KERNEL=43.4` selects it, and `(version)` reports the
+  selection. The kernel is compiled in, so each release has its own Julia package cache and
+  sysimage (`ShenJulia.sys`, `ShenJulia-43.4.sys`).
+- `bin/sync-kernel.jl` (vendor/verify by hash), `bin/select_kernel.jl`, `bin/test_dict.jl`,
+  `bin/run_extensions.jl`, and a CI workflow that runs the acceptance checks per kernel.
+
+### Changed
+- Layout: `klambda/`, `tests/`, `extensions/`, `sources/`, `lib/` and the baked kernel moved to
+  `kernels/<version>/`. `doc/` and `assets/` follow the default release.
+- `hash` and `shen.hashkey` are declared native overrides. Until now their host bodies were
+  edited into the generated kernel by hand, so a plain regeneration lost them, and Yggdrasil
+  slices and the source-load path used the KL definitions for direct calls and the host ones for
+  dynamic calls.
+- `bin/run_canonical.jl`, `bin/run_extensions.jl` and `run-tests.jl` exit non-zero on a failed
+  test. The first two also fail on a missing test file or a count other than the release's own
+  (`bin/test_expectations.jl`).
+- `bin/yggdrasil-build.jl` rejects an unknown or missing `manifest-version` (accepts 1-4) and warns
+  on a `kernel-version` other than 43.4 or 43.7.
+
 ## [0.4.0] - 2026-11-09
 
 Release on community ShenOSKernel 43.4 (tag `shen-43.4`, commit `f34b307`).

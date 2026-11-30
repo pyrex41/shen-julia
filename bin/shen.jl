@@ -9,7 +9,7 @@
 #   shen eval -e "(+ 40 2)"     -> prints the value of the expression + newline
 #   shen eval -l prog.shen -e EXPR
 #   shen script prog.shen       -> quiet-loads + runs prog.shen (no defun echo)
-#   shen --version              -> "<version> port ..." banner (contains 43.4)
+#   shen --version              -> "<version> port ..." banner (names the kernel)
 #   shen                        -> interactive REPL
 #   shen --boot-only            -> boot the kernel, print version, exit (timing aid)
 #
@@ -19,6 +19,7 @@
 # The bin/shen wrapper always passes --project, so the environment is already
 # active; we deliberately do NOT call Pkg.activate here (it prints an "Activating
 # project ..." banner that would pollute captured stdout for bifrost goldens).
+include(joinpath(@__DIR__, "select_kernel.jl"))
 using ShenJulia
 using ShenJulia: Prims, Runtime, Boot
 

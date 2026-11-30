@@ -7,7 +7,7 @@ fc(x) = Base.invokelatest(Prims.force, x)
 call(name, args...) = fc(Base.invokelatest(F[name], args...))
 boot!(false)
 G["shen.*tc*"] = false; G["*tc*"] = false
-cd("tests") do; call("load", "cartprod.shen"); end
+cd(joinpath(ShenJulia.Kernels.kernel_dir(ShenJulia.Prims.BAKED_KERNEL), "tests")) do; call("load", "cartprod.shen"); end
 
 l = Runtime.from_vec(Any[1,2,3])
 println("KL of cartesian-product:")

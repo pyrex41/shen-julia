@@ -34,7 +34,7 @@ const TESTS = [
 ]
 
 const passed = Ref(0); const failed = Ref(0)
-cd("tests") do
+cd(joinpath(ShenJulia.Kernels.kernel_dir(ShenJulia.Prims.BAKED_KERNEL), "tests")) do
     for (name, files, cases) in TESTS
         for f in files
             try; fc(Base.invokelatest(F["load"], f)); catch e

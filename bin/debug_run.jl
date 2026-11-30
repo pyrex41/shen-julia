@@ -9,7 +9,7 @@ boot!(false)
 G["shen.*tc*"] = false; G["*tc*"] = false
 
 function loadrun(file, expr, expected)
-    cd("tests") do
+    cd(joinpath(ShenJulia.Kernels.kernel_dir(ShenJulia.Prims.BAKED_KERNEL), "tests")) do
         try; call("load", file); catch e; println("  load($file) THREW ", typeof(e)); end
     end
     print("  run ", expr, " => ")

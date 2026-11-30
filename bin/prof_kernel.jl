@@ -27,7 +27,7 @@ sheval(s) = begin
     fc(Base.invokelatest(F["eval"], forms isa Cons ? forms.h : forms))
 end
 
-cd(joinpath(dirname(@__DIR__), "tests")) do
+cd(joinpath(ShenJulia.Kernels.kernel_dir(ShenJulia.Prims.BAKED_KERNEL), "tests")) do
     # --- workload 1: Prolog backtracking (einstein) ---
     fc(Base.invokelatest(F["load"], "einsteins-riddle.shen"))
     println("\n--- einstein riddle (Prolog search) ---")

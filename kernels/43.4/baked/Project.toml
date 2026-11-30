@@ -1,0 +1,7 @@
+# Written by bin/gen_kernel.jl. On the load path (see bin/select_kernel.jl) this
+# selects ShenOSKernel 43.4.
+[extras]
+ShenJulia = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+
+[preferences.ShenJulia]
+kernel = "43.4"

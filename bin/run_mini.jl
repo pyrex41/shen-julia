@@ -11,7 +11,7 @@ if get(ENV, "SHEN_MAXINF", "") != ""
     G["shen.*maxinferences*"] = parse(Int, ENV["SHEN_MAXINF"])
 end
 mini = ARGS[1]
-cd("tests") do
+cd(joinpath(ShenJulia.Kernels.kernel_dir(ShenJulia.Prims.BAKED_KERNEL), "tests")) do
     Prims.with_shen_stack() do
         Prims.force(Base.invokelatest(F["load"], "harness.shen"))
         Prims.force(Base.invokelatest(F["load"], mini))

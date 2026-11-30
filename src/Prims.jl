@@ -5,6 +5,7 @@ module Prims
 using ..Runtime
 import ..Runtime: make_absvector, NIL, Cons, is_cons, is_symbol, intern
 using ..Compiler
+using ..Kernels
 
 export F, FA, GLOBALS, ERR, APP, MKFUN, PARTIAL, equal, BIND, MKTREE, ShenFn
 export defprim, eval_kl, compile_and_load!, force, mk_in_stream, mk_out_stream
@@ -545,7 +546,7 @@ defprim("close", 1, function(st)
     return NIL
 end)
 
-# ShenOSKernel 43.4's public character-stream interface. This port uses
+# The kernel's public character-stream interface (since 43.4). This port uses
 # byte-oriented streams, so the capability predicate is false. The other two
 # names still need callable host definitions because the kernel records their
 # metadata during initialisation; invoking them on this port is unsupported.
@@ -721,6 +722,10 @@ end
 #               tail-recursive and overflows on very long lists)       [native for safety]
 #   pr       -> *hush* gates stdout only (see kl_pr)                   [native]
 #   map      -> slower AND changes semantics; NOT overridden.
+#   hash, shen.hashkey -> the kernel hashes the printed form, which separates keys
+#              that are `=` (1 and 1.0); the host hash follows Shen equality. Both
+#              the direct K_ calls (dictionary code, e.g. shen.dict-index on 43.7)
+#              and dynamic F lookups must reach the same function.   [native]
 # kl_map_fast/kl_map are kept available for callers that want a forced, host-side map.
 # The names must match Compiler.NATIVE_OVERRIDES (the generators skip those KL
 # defuns, so the natives are the only `K_<name>` methods: defined here at module
@@ -730,6 +735,8 @@ const NATIVE_IMPLS = Dict{String,Tuple{Int,Function}}(
     "length"  => (1, kl_length),
     "append"  => (2, kl_append),
     "pr"      => (2, kl_pr),
+    "hash"    => (2, kl_hash),
+    "shen.hashkey" => (1, kl_hashkey),
 )
 @assert Set(keys(NATIVE_IMPLS)) == Compiler.NATIVE_OVERRIDES
 for (nm, (ar, fn)) in NATIVE_IMPLS
@@ -821,19 +828,30 @@ let _ = force, _ = Compiler, _ = setfn!, _ = APP, _ = PARTIAL, _ = BIND, _ = MKT
 end
 
 # --- Baked kernel (fast boot) ---------------------------------------------
-# bin/gen_kernel.jl compiles the whole ShenOSKernel 43.4 kernel (and its precompiled StLib) ahead of time into
-# kernel_generated.jl: top-level `function K_...` methods (so PRECOMPILATION
-# bakes them — no per-startup Core.eval/JIT of ~1138 functions) plus
-# `_register_baked_kernel!()` which wires them into F/ARITY at boot. Every name
-# the generated file references (setfn!, S, APP, PARTIAL, MKFUN, BIND, MKTREE,
-# force, callfn, ShenFn, TOEXCN, KDATA, and the K_ methods) is in scope here.
+# bin/gen_kernel.jl compiles a whole kernel release (and its precompiled StLib)
+# ahead of time into kernels/<version>/baked/kernel_generated.jl: top-level
+# `function K_...` methods (so PRECOMPILATION bakes them — no per-startup
+# Core.eval/JIT of ~1100 functions) plus `_register_baked_kernel!()` which wires
+# them into F/ARITY at boot. Every name the generated file references (setfn!, S,
+# APP, PARTIAL, MKFUN, BIND, MKTREE, force, callfn, ShenFn, TOEXCN, KDATA, and the
+# K_ methods) is in scope here.
+#
+# A Yggdrasil artifact has no kernels/ directory: its builder writes the shaken
+# slice to src/kernel_generated.jl, which takes precedence.
+#
 # Guarded so the source path still works before the file has been generated.
 # NOTE: Julia does not track an isfile() result as a precompile dependency, so if
-# you (re)generate kernel_generated.jl you must force a recompile of this module
+# you generate a missing file you must force a recompile of this module
 # (a content change here, or `Base.compilecache`), or the stale image silently
-# keeps HAS_BAKED_KERNEL=false. [baked-kernel guard v12 — ShenOSKernel 43.4, StLib from klambda/stlib.kl]
-if isfile(joinpath(@__DIR__, "kernel_generated.jl"))
-    include(joinpath(@__DIR__, "kernel_generated.jl"))
+# keeps HAS_BAKED_KERNEL=false. [baked-kernel guard v13]
+const IS_ARTIFACT = isfile(joinpath(@__DIR__, "kernel_generated.jl"))
+# The release compiled in; "" in an artifact, whose slice names its own version.
+const BAKED_KERNEL = IS_ARTIFACT ? "" : Kernels.preferred()
+const BAKED_DATA_DIR =
+    IS_ARTIFACT ? dirname(@__DIR__) : joinpath(Kernels.kernel_dir(BAKED_KERNEL), "baked")
+const BAKED_SOURCE = joinpath(IS_ARTIFACT ? @__DIR__() : BAKED_DATA_DIR, "kernel_generated.jl")
+if isfile(BAKED_SOURCE)
+    include(BAKED_SOURCE)
     const HAS_BAKED_KERNEL = true
 else
     const HAS_BAKED_KERNEL = false

@@ -1,7 +1,8 @@
 #!/usr/bin/env julia
 # Sysimage builder for ShenJulia (PackageCompiler) with aggressive kernel precompilation.
 # Run: julia --project=. bin/build_sysimage.jl
-# Produces ShenJulia.sys + precompiled_kernel.jls in the project root.
+# Produces ShenJulia.sys in the project root (ShenJulia-<version>.sys when
+# SHEN_KERNEL names a non-default kernel).
 # Then use: julia --sysimage ShenJulia.sys --project=. -e '
 #   using ShenJulia, ShenJulia.Prims, ShenJulia.Runtime: from_vec, cons, NIL;
 #   using ShenJulia: F;
@@ -11,7 +12,7 @@
 #
 # This captures as much of kernel load as possible:
 # - First, precompile_kernel_to_file!() runs full prescan + bc_compile_top/compile_top (the codegen)
-#   for all 21 klambda/*.kl , snapshots pre-gen Julia srcs + bc BytecodeFunc (with Instr arrays + consts)
+#   for all the kernel .kl files , snapshots pre-gen Julia srcs + bc BytecodeFunc (with Instr arrays + consts)
 #   + ARITY/KDATA/PRIMS/BC_F state. Writes precompiled_kernel.jls .
 # - The precomp_execution then does boot!(false) which (because .jls present) takes the fast replay path:
 #   restore state + register_bc / compile_and_load only (no re-read_all, no re-codegen of cexpr etc).
@@ -27,10 +28,15 @@ Pkg.activate(dirname(@__DIR__))
 
 using PackageCompiler
 
-proj = dirname(@__DIR__)
-sysout = joinpath(proj, "ShenJulia.sys")
+include(joinpath(@__DIR__, "select_kernel.jl"))
+include(joinpath(@__DIR__, "project_preference.jl"))
+const KERNEL = ShenKernelSelect.Kernels.requested()
 
-# The kernel is now baked into the module by bin/gen_kernel.jl (src/kernel_generated.jl),
+proj = dirname(@__DIR__)
+sysname = KERNEL == ShenKernelSelect.Kernels.DEFAULT_KERNEL ? "ShenJulia" : "ShenJulia-$KERNEL"
+sysout = joinpath(proj, "$sysname.sys")
+
+# The kernel is now baked into the module by bin/gen_kernel.jl (kernels/<version>/baked/),
 # so there is NO per-boot codegen to pre-generate here. The job of this build is purely
 # to native-compile (trace) the baked kernel methods + eval/reader/printer/launcher path
 # into the sysimage, via the precompile_execution_file below.
@@ -57,7 +63,7 @@ open(precomp_script, "w") do io
 
     # Heavy representative workloads to trace lists, prolog (CPS freezes/BIND), deep trees (MKTREE),
     # reader, equal, stlib init side effects, self-tail, APP/PARTIAL, wrappers, load etc.
-    cd(joinpath(@__DIR__, "tests")) do
+    cd(joinpath(@__DIR__, "kernels", "$KERNEL", "tests")) do
         for testf in ("powerset.shen", "cartprod.shen", "prolog.shen", "einsteins-riddle.shen",
                       "n queens.shen", "prime.shen", "search.shen")
             try; Prims.force(F["load"](testf)); println("  precomp loaded ", testf); catch e; end
@@ -106,7 +112,9 @@ println("Building ShenJulia sysimage (this will take minutes and significant RAM
 ct = get(ENV, "SHEN_SYSIMAGE_CPU_TARGET", "")
 kw = (; sysimage_path = sysout, precompile_execution_file = precomp_script)
 isempty(ct) || (kw = (; kw..., cpu_target = ct))
-create_sysimage(["ShenJulia"]; kw...)
+with_project_preference() do
+    create_sysimage(["ShenJulia"]; kw...)
+end
 
 println("Sysimage written: ", sysout)
 println("Size: ", filesize(sysout) / 1024 / 1024, " MiB")
