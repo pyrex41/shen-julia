@@ -1,5 +1,6 @@
 #!/usr/bin/env julia
-# Driver to boot the ShenOSKernel 43.4 kernel and run the test programs in tests/.
+# Driver to boot a kernel ($SHEN_KERNEL, default per src/Kernels.jl) and run the
+# test programs in kernels/<version>/tests/. Exits 1 if a program test fails.
 #
 # Structure:
 #   1. Boot the kernel.
@@ -22,18 +23,22 @@
 using Pkg
 Pkg.activate(@__DIR__)
 
+include(joinpath(@__DIR__, "bin", "select_kernel.jl"))
 using ShenJulia
 using ShenJulia.Runtime
 using ShenJulia.Prims
 
 const G = Prims.GLOBALS
+const TESTS_DIR = joinpath(ShenJulia.Kernels.kernel_dir(ShenKernelSelect.Kernels.requested()), "tests")
 
-println("Loading ShenOSKernel 43.4 kernel...")
+println("Loading ShenOSKernel $(Prims.BAKED_KERNEL) kernel...")
 t0 = time()
 boot!(get(ENV, "SHEN_VERBOSE", "") == "1")
 t1 = time()
 println("  boot: $(round(t1 - t0, digits=3))s")
-println("Kernel initialised. Version: ", Base.invokelatest(F["version"]))
+const VERSION_REPORTED = Base.invokelatest(F["version"])
+println("Kernel initialised. Version: ", VERSION_REPORTED)
+@assert VERSION_REPORTED == ShenKernelSelect.Kernels.requested()
 
 # --- helpers ---------------------------------------------------------------
 
@@ -136,7 +141,7 @@ const failed = Ref(0)
 # Run on the big reserved stack: with the trampoline removed, deep kernel recursion
 # (Prolog CPS, the typechecker) uses real Julia frames and would overflow the default stack.
 Prims.with_shen_stack() do
-cd("tests") do
+cd(TESTS_DIR) do
     for (name, files, cases) in TESTS
         for f in files
             try
@@ -171,7 +176,7 @@ println("\n==> passed=$(passed[]) failed=$(failed[])")
 
 # --- official harness (attempted LAST, fully isolated) ----------------------
 # Its result is informational only and cannot change the counts above.
-let tests_dir = isfile(joinpath("tests", "harness.shen")) ? "tests" : nothing
+let tests_dir = isfile(joinpath(TESTS_DIR, "harness.shen")) ? TESTS_DIR : nothing
     if tests_dir !== nothing
         println("\n=== Official harness (informational, may fail) ===")
         try
@@ -190,3 +195,4 @@ let tests_dir = isfile(joinpath("tests", "harness.shen")) ? "tests" : nothing
 end
 
 println("\nDone.")
+exit(failed[] == 0 ? 0 : 1)

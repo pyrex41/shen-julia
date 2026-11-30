@@ -27,7 +27,7 @@ function probe_readfile(path)
     end
 end
 
-cd("tests") do
+cd(joinpath(ShenJulia.Kernels.kernel_dir(ShenJulia.Prims.BAKED_KERNEL), "tests")) do
     for f in ("cartprod.shen", "powerset.shen", "harness.shen")
         isfile(f) && probe_readfile(f)
     end

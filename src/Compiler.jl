@@ -59,7 +59,8 @@ const WORLD_AGE_SENSITIVE = Set{String}(["shen.demod"])
 # module load, so the natives are in place before any kernel method is compiled
 # (no runtime method overwrite, which would also be illegal while the package
 # precompile workload runs). See Prims.NATIVE_IMPLS.
-const NATIVE_OVERRIDES = Set{String}(["reverse", "length", "append", "pr"])
+const NATIVE_OVERRIDES = Set{String}(
+    ["reverse", "length", "append", "pr", "hash", "shen.hashkey"])
 
 car(x::Cons) = x.h
 cdr(x::Cons) = x.t

@@ -5,12 +5,19 @@
 # Set SHEN_JULIA_SYSIMAGE=/path/to/ShenJulia.sys to boot from a prebuilt
 # sysimage (much faster startup). Build one with: julia --project=. bin/build_sysimage.jl
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
+# $SHEN_KERNEL picks the kernel release (see README). Each non-default release has
+# its own sysimage name, so a default image is never used for another kernel.
+DEFAULT_KERNEL="$(sed -n 's/^const DEFAULT_KERNEL = "\(.*\)"$/\1/p' "$HERE/src/Kernels.jl")"
+IMAGE="$HERE/ShenJulia.sys"
+if [ -n "$SHEN_KERNEL" ] && [ "$SHEN_KERNEL" != "$DEFAULT_KERNEL" ]; then
+  IMAGE="$HERE/ShenJulia-$SHEN_KERNEL.sys"
+fi
 SYS=""
 if [ -n "$SHEN_JULIA_SYSIMAGE" ] && [ -f "$SHEN_JULIA_SYSIMAGE" ]; then
   SYS="--sysimage=$SHEN_JULIA_SYSIMAGE"
-elif [ -f "$HERE/ShenJulia.sys" ] && [ -z "$SHEN_JULIA_NO_SYSIMAGE" ]; then
+elif [ -f "$IMAGE" ] && [ -z "$SHEN_JULIA_NO_SYSIMAGE" ]; then
   # Default to the prebuilt sysimage when present (fast boot: ~0.5-1.5s vs ~40s).
   # Set SHEN_JULIA_NO_SYSIMAGE=1 to force the plain (slow-boot) path.
-  SYS="--sysimage=$HERE/ShenJulia.sys"
+  SYS="--sysimage=$IMAGE"
 fi
 exec julia --project="$HERE" $SYS "$HERE/bin/shen.jl" "$@"

@@ -32,5 +32,5 @@ write("/tmp/s3.shen", "(define g3\n  [ ] -> done\n  [X | Y] -> (g3 Y))")
 tryload("/tmp/s3.shen", "g3")
 
 # 4. the real cartprod
-cd("tests") do; tryload("cartprod.shen", "cartesian-product"); end
+cd(joinpath(ShenJulia.Kernels.kernel_dir(ShenJulia.Prims.BAKED_KERNEL), "tests")) do; tryload("cartprod.shen", "cartesian-product"); end
 println("done")

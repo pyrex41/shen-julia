@@ -1,18 +1,18 @@
 # Shen/Julia
 
 A [Julia](https://julialang.org) port of the Shen language, on the community
-**ShenOSKernel 43.4** kernel (the one shen-scheme 0.50 ships).
+**ShenOSKernel 43.7** kernel by default, with **43.4** still supported.
 
-> **Kernel lineage:** this vendors **ShenOSKernel 43.4** from
+> **Kernel lineage:** this vendors ShenOSKernel releases from
 > [`Shen-Language/shen-sources`](https://github.com/Shen-Language/shen-sources)
-> (tag `shen-43.4`) byte-for-byte, replacing the Tarver S42.0 lineage used until
-> 2026-10. `(version)` reports `"43.4"`. Provenance, SHA-256 and the lineage
-> choice are in [`klambda/PROVENANCE.md`](klambda/PROVENANCE.md).
+> byte-for-byte, one directory per version under `kernels/`. `(version)` reports
+> the selected one. Provenance and SHA-256 are in
+> [`kernels/PROVENANCE.md`](kernels/PROVENANCE.md).
 
 Shen programs compile to native Julia methods (one `K_<name>` method per Shen
 function), so once warmed up this port runs compute-bound code **6–16× faster
 than the reference SBCL port** (`shen-cl`) and passes the full official kernel
-test suite **154/154**.
+test suite on both kernels.
 
 > **Heads-up about startup:** Julia compiles to native code *on first use*, so a
 > from-source start spends ~10 s booting the kernel and the *first* call into the
@@ -55,7 +55,7 @@ your `PATH` or call it directly.
 # Interactive REPL (Ctrl-D / EOF exits cleanly)
 ./bin/shen
 
-# Version banner (contains 43.4)
+# Version banner (names the kernel)
 ./bin/shen --version
 ```
 
@@ -74,6 +74,35 @@ run_kl_string("(square 12)")   # => 144
 
 ---
 
+## Choosing the kernel
+
+`SHEN_KERNEL` selects the release: `43.7` (the default) or `43.4`. Anything else
+is an error that lists the supported versions.
+
+```bash
+./bin/shen eval -e "(version)"                    # => 43.7
+SHEN_KERNEL=43.4 ./bin/shen eval -e "(version)"   # => 43.4
+```
+
+The kernel is compiled into the Julia package, so the variable is a build
+selection that the launcher applies for you: each release gets its own package
+cache, compiled once (the first start of a release is slow) and reused after
+that. Switching back and forth does not recompile.
+
+From your own Julia code, include the selector *before* loading the package:
+
+```julia
+include("/path/to/shen-julia/bin/select_kernel.jl")   # applies $SHEN_KERNEL
+using ShenJulia
+boot!(false)
+```
+
+`boot!` refuses to start if `SHEN_KERNEL` names a different release from the one
+compiled in (for example a sysimage built for another kernel). All the test and
+build scripts in `bin/`, and `run-tests.jl`, honour the variable.
+
+---
+
 ## Startup time & sysimages
 
 This is the one thing to understand about a Julia-hosted language.
@@ -84,13 +113,16 @@ This is the one thing to understand about a Julia-hosted language.
 | **With sysimage** | ~0.5–1.5 s | negligible | default when `ShenJulia.sys` exists |
 
 Why: the kernel’s ~1130 functions are **baked ahead of time** into the package
-(`src/kernel_generated.jl`) so Julia’s precompilation turns them into real native
+(`kernels/<version>/baked/kernel_generated.jl`) so Julia’s precompilation turns them into real native
 methods — there is no per-startup `Core.eval` of the kernel. What a plain start
 *can’t* avoid is Julia loading the package image and JIT-compiling the
 reader/printer/evaluator on their first call. A **sysimage** captures all of that
 as a native snapshot, so startup is dominated by process spin-up.
 
-`bin/shen` automatically uses `./ShenJulia.sys` if it is present. Controls:
+`bin/shen` automatically uses `./ShenJulia.sys` if it is present, or
+`./ShenJulia-43.4.sys` under `SHEN_KERNEL=43.4`. A sysimage holds one kernel, so
+**rebuild or delete an image made before a kernel change**: an old `ShenJulia.sys`
+still runs the kernel it was built with. Controls:
 
 ```bash
 SHEN_JULIA_SYSIMAGE=/path/to/ShenJulia.sys ./bin/shen ...   # explicit image
@@ -100,8 +132,10 @@ SHEN_JULIA_NO_SYSIMAGE=1 ./bin/shen ...                      # force the slow so
 ### Get a sysimage
 
 **Option A — download a prebuilt one** (recommended). Release assets are named
-`ShenJulia-<os>-<arch>-julia<ver>.sys`. Download the one matching your platform
-**and Julia version**, then drop it in the repo root as `ShenJulia.sys`:
+`ShenJulia-<os>-<arch>-julia<ver>.sys` for the default kernel and
+`ShenJulia-kernel43.4-<os>-<arch>-julia<ver>.sys` for 43.4. Download the one
+matching your platform **and Julia version**, then drop it in the repo root as
+`ShenJulia.sys` (or `ShenJulia-43.4.sys`):
 
 ```bash
 # example for macOS arm64 on Julia 1.12
@@ -120,7 +154,12 @@ curl -L -o ShenJulia.sys \
 ```bash
 julia --project=. bin/build_sysimage.jl
 # writes ./ShenJulia.sys, tuned natively for THIS machine
+SHEN_KERNEL=43.4 julia --project=. bin/build_sysimage.jl
+# writes ./ShenJulia-43.4.sys
 ```
+
+PackageCompiler needs a C compiler. If it reports that `gcc`/`g++` is missing
+(as in the macOS Nix shell), set `JULIA_CC=clang`.
 
 ---
 
@@ -155,11 +194,10 @@ program, optionally as its own sysimage), see the Yggdrasil builder
 
 ## Status
 
-- **Kernel:** ShenOSKernel **43.4** (`(version)` reports `"43.4"`), with the
-  precompiled standard library (`klambda/stlib.kl`) loaded.
-- **Tests:** official `tests/kerneltests.shen` passes **154/154** via
-  `julia --project=. bin/run_canonical.jl` (loads `harness.shen` +
-  `kerneltests.shen` exactly as upstream does).
+- **Kernels:** ShenOSKernel **43.7** (default) and **43.4**, each with its
+  precompiled standard library (`kernels/<version>/klambda/stlib.kl`) loaded.
+- **Tests:** each release's own `kerneltests.shen`, regressions and extension
+  suite pass on that release; see [kernel qualification](#437--434-qualification).
 - **Performance** (vs `shen-cl`/SBCL, the reference; per-trial median):
 
   | benchmark | shen-julia | shen-cl |
@@ -174,25 +212,56 @@ program, optionally as its own sysimage), see the Yggdrasil builder
 
 ## Building from source / for developers
 
-The kernel is **baked ahead of time** — after changing any `klambda/*.kl` file or
-the compiler’s codegen you must regenerate it:
+The kernels are **baked ahead of time** — after changing any
+`kernels/<version>/klambda/*.kl` file or the compiler's codegen you must
+regenerate each release's `baked/` directory, then rebuild any sysimage:
 
 ```bash
-julia --project=. bin/gen_kernel.jl    # regenerate src/kernel_generated.jl + kernel_*.jls
-# then bump the "[baked-kernel guard vN]" marker in src/Prims.jl (Julia does not
-# track the generated file as a precompile dependency), then rebuild the sysimage:
-julia --project=. bin/build_sysimage.jl
+julia --project=. bin/gen_kernel.jl
+SHEN_KERNEL=43.4 julia --project=. bin/gen_kernel.jl
 ```
 
-The **standard library** is the kernel's precompiled `klambda/stlib.kl`; it is
-baked together with the kernel by `bin/gen_kernel.jl` and initialised at boot by
-`stlib.initialise` (`lib/stlib/` holds the matching 43.4 sources, for reference).
+`hash` and `shen.hashkey` are host-native (`Compiler.NATIVE_OVERRIDES`), so that
+numbers which are `=` share a dictionary key; the generator skips the KL defuns.
+
+The **standard library** is the kernel's precompiled `stlib.kl`; it is baked
+together with the kernel by `bin/gen_kernel.jl` and initialised at boot by
+`stlib.initialise` (`kernels/<version>/lib/stlib/` holds the matching sources,
+for reference).
+
+### Adding the next kernel
+
+1. Add one `"<version>" => "<archive sha256>"` entry to `KERNELS` in
+   `src/Kernels.jl` (and change `DEFAULT_KERNEL` if it becomes the default).
+2. `julia bin/sync-kernel.jl <version>` downloads the archive, checks its hash and
+   writes `kernels/<version>/` (the default also owns `doc/` and `assets/`).
+3. `SHEN_KERNEL=<version> julia --project=. bin/gen_kernel.jl` writes its `baked/`.
+4. Diff the new `klambda/` against the previous release and check every changed
+   defun against `NATIVE_OVERRIDES`, `WORLD_AGE_SENSITIVE`, `Boot.REPL_EOF_KL`
+   and the dictionary test.
+5. Add the release's test files and counts to `bin/test_expectations.jl`; the
+   runners fail on a missing file or any other count.
+6. Add the version to the CI matrices in `.github/workflows/` and run the
+   acceptance commands below. Record the archive in `kernels/PROVENANCE.md`.
+
+`julia bin/sync-kernel.jl --check` verifies every vendored tree against its archive.
+
+### Acceptance (once per kernel)
+
+```bash
+export SHEN_KERNEL=43.7                           # then 43.4
+julia --project=. bin/test_dict.jl                # kernel and host dictionaries agree
+julia --project=. run-tests.jl                    # program tests
+julia --project=. bin/run_canonical.jl            # kerneltests + regressions
+julia --project=. bin/run_extensions.jl           # extension suite
+bin/test_repl_eof.sh
+```
 
 The package also runs a small **precompile workload** (end of `src/ShenJulia.jl`):
 it boots the kernel once while Julia precompiles the package, so the native code
 for `shen.initialise`, `stlib.initialise` and the common eval/print paths is
 cached in the package image, then restores every runtime table. Without it a
-from-source start spends ~40 s JIT-compiling the 43.4 initialisation code; with
+from-source start spends ~40 s JIT-compiling the kernel initialisation code; with
 it a start without a sysimage takes ~5 s. Set `SHEN_JULIA_NO_WORKLOAD=1` before
 the package is compiled to skip it.
 
@@ -201,20 +270,21 @@ Repository layout:
 | Path | Role |
 |------|------|
 | `src/ShenJulia.jl` | Main module, `boot!`, `run_kl_string`, REPL |
+| `src/Kernels.jl` | Supported kernel releases and selection |
 | `src/Runtime.jl` | Symbols, `NIL`/`Cons`/`AbsVector`, streams, KL reader |
 | `src/Compiler.jl` | KL → Julia codegen; `INLINE_PRIM` hot-path inlines |
 | `src/Prims.jl` | Host primitives, `APP`/`PARTIAL`, `eval_kl`, baked-kernel include |
 | `src/Boot.jl` | Kernel load (baked fast path + source fallback), `shen.initialise` + `stlib.initialise` |
-| `src/kernel_generated.jl` | **auto-generated** baked ShenOSKernel 43.4 + StLib (do not edit) |
+| `kernels/<version>/` | Vendored release: `klambda/`, `tests/`, `extensions/`, `sources/`, `lib/` |
+| `kernels/<version>/baked/` | **auto-generated** baked kernel + StLib (do not edit) |
 | `bin/shen`, `bin/shen.jl` | CLI launcher |
+| `bin/select_kernel.jl` | Applies `SHEN_KERNEL` to Julia scripts |
+| `bin/sync-kernel.jl` | Vendor or verify a release archive by hash |
 | `bin/gen_kernel.jl` | Ahead-of-time kernel generator |
-| `lib/` | Vendored ShenOSKernel 43.4 libraries (`lib/stlib/` = sources of `klambda/stlib.kl`) |
-| `bin/build_sysimage.jl` | Base sysimage builder (honours `SHEN_SYSIMAGE_CPU_TARGET`) |
+| `bin/build_sysimage.jl` | Base sysimage builder (honours `SHEN_KERNEL`, `SHEN_SYSIMAGE_CPU_TARGET`) |
 | `bin/build_app_sysimage.jl` | Bake a user `.shen` into its own sysimage |
-| `bin/yggdrasil-build.jl` | Yggdrasil stage-2 standalone-artifact builder |
-| `bin/run_canonical.jl` | Run the official kerneltests harness (154/154) |
-| `klambda/` | Vendored ShenOSKernel 43.4 KLambda (see `klambda/PROVENANCE.md`) |
-| `tests/` | Official Shen test suite + sample programs |
+| `bin/yggdrasil-build.jl` | Yggdrasil stage-2 standalone-artifact builder (certified for 43.4 and 43.7) |
+| `bin/run_canonical.jl` | Run the official kerneltests harness and regressions |
 
 ---
 
@@ -252,7 +322,19 @@ If direnv is installed, `direnv allow` opts this checkout into the same dev
 shell automatically. Nothing activates until that explicit authorization, and
 Nix is never required at runtime.
 
-## 43.4 qualification
+## 43.7 + 43.4 qualification
+
+Julia 1.12.7, aarch64-darwin, without a base sysimage.
+
+| check | 43.7 | 43.4 |
+|---|---|---|
+| `bin/run_canonical.jl` | 157 passed, 0 failed; factoriser and long-forms regressions OK | 154 passed, 0 failed; factoriser regression OK |
+| `bin/run_extensions.jl` | 239 passed, 0 failed | 178 passed, 0 failed |
+| `run-tests.jl` | 19 / 19 | 19 / 19 |
+| `bin/test_dict.jl` | 4224 / 4224 | 3382 / 3382 |
+| `bin/test_repl_eof.sh` | 5 / 5 | 5 / 5 |
+
+## 43.4 qualification (v0.4.0)
 
 A fresh boot of `bin/run_canonical.jl` (`SHEN_JULIA_NO_SYSIMAGE=1`, Julia 1.12.7) passes all
 154 canonical assertions with 0 failures, plus the 43.4 `regressions/factoriser-cond.shen`

@@ -1,4 +1,5 @@
-# ShenJulia: a Julia port of the Shen language (ShenOSKernel 43.4).
+# ShenJulia: a Julia port of the Shen language (ShenOSKernel 43.7 by default,
+# 43.4 selectable; see src/Kernels.jl).
 #
 # Architecture mirrors shen-lua: KLambda compiles to host source (Julia) which
 # is eval'd at boot. Primitives implement the ~35 KL operations; the kernel
@@ -6,6 +7,7 @@
 
 module ShenJulia
 
+include("Kernels.jl")
 include("Runtime.jl")
 include("Compiler.jl")
 include("Prims.jl")
@@ -24,7 +26,24 @@ const F = Prims.F
 const GLOBALS = Prims.GLOBALS
 eval_kl(form) = Prims.eval_kl(form)
 
+# A package cache or sysimage holds exactly one kernel. Refuse to start when
+# $SHEN_KERNEL asks for another, instead of silently running the wrong one.
+# (A Yggdrasil artifact bakes its own slice and ignores the variable.)
+function check_kernel_request()
+    Prims.IS_ARTIFACT && return nothing
+    ccall(:jl_generating_output, Cint, ()) == 1 && return nothing
+    want = get(ENV, "SHEN_KERNEL", "")
+    isempty(want) && return nothing
+    Kernels.check_supported(want)
+    want == Prims.BAKED_KERNEL || error(
+        "SHEN_KERNEL=$want, but this build has ShenOSKernel $(Prims.BAKED_KERNEL) compiled in. " *
+        "Start through bin/shen, or include bin/select_kernel.jl before `using ShenJulia`; " *
+        "a sysimage must be built with the same SHEN_KERNEL.")
+    return nothing
+end
+
 function boot!(verbose::Bool=false)
+    check_kernel_request()
     # Run boot on the big reserved stack: with no trampoline, deep kernel recursion
     # (init / prolog CPS / stlib / the typechecker) consumes real Julia stack frames.
     Prims.with_shen_stack() do
@@ -43,10 +62,10 @@ end
 run_kl_string(src) = Prims.with_shen_stack(() -> Boot.run_kl_string(src))
 
 # --- Precompile workload ------------------------------------------------------
-# The kernel is baked into this package (src/kernel_generated.jl), but Julia only
+# The kernel is baked into this package (see Prims.BAKED_SOURCE), but Julia only
 # caches NATIVE code in the package image for methods that actually run while the
 # package is being precompiled. Without this, every start pays the JIT for
-# shen.initialise / stlib.initialise (~40 s on ShenOSKernel 43.4: init.kl and the
+# shen.initialise / stlib.initialise (~40 s: init.kl and the
 # StLib's initialise-* functions are huge). So boot the kernel once at precompile
 # time and exercise the common paths, then restore every mutable table to its
 # pre-boot contents so no runtime state leaks into the image (boot! rebuilds it at

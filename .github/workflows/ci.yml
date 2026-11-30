@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  vendored:
+    name: Vendored kernels match their archives
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.12"
+      - run: julia bin/sync-kernel.jl --check
+
+  test:
+    name: Kernel ${{ matrix.kernel }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        kernel: ["43.7", "43.4"]
+    env:
+      SHEN_KERNEL: ${{ matrix.kernel }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.12"
+      - name: Instantiate
+        run: julia --project=. -e 'import Pkg; Pkg.instantiate()'
+      - name: Baked kernel is current
+        run: |
+          julia --project=. bin/gen_kernel.jl
+          # gensym numbers depend on the generating session; compare without them
+          p="kernels/$SHEN_KERNEL/baked/kernel_generated.jl"
+          diff <(git show "HEAD:$p" | sed -E 's/(a|v|t|s|cap|st|w)[0-9]+/\1N/g') \
+               <(sed -E 's/(a|v|t|s|cap|st|w)[0-9]+/\1N/g' "$p")
+          git checkout -- "kernels/$SHEN_KERNEL/baked"
+      - name: Version
+        run: test "$(./bin/shen eval -e '(version)')" = "$SHEN_KERNEL"
+      - name: Dictionaries
+        run: julia --project=. bin/test_dict.jl
+      - name: Program tests
+        run: julia --project=. run-tests.jl
+      - name: Kernel tests and regressions
+        run: julia --project=. bin/run_canonical.jl
+      - name: Extension tests
+        run: julia --project=. bin/run_extensions.jl
+      - name: REPL EOF
+        run: bin/test_repl_eof.sh
