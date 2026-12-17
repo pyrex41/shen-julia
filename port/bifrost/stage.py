@@ -27,7 +27,9 @@ for name in ("klambda", "lib", "sources", "tests", "extensions"):
 anchor = "const KERNELS = ["
 edit("src/Kernels.jl", anchor, anchor + f'\n    "{v}" => "{sha}",')
 # Reuse the regression expectations only while the regression files match.
-baseline = Path("kernels/43.7/tests")
+import json
+previous = json.loads(Path("bifrost-upgrade.json").read_text())["baseline"]
+baseline = Path("kernels") / previous / "tests"
 for name in ("regressions", "runme.shen"):
     old, new = baseline / name, src / "tests" / name
     def snapshot(path):
