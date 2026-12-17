@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/)
 
 ## [Unreleased]
 
+## 0.5.1
+
+- Adds an optional Bifrost kernel composition profile with port-specific upgrade checks. Use Bifrost v0.11.0 and shen-compose 0.4.0. Kernel defaults and supported versions are unchanged. Reference checks do not certify native 43.9 support.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added
